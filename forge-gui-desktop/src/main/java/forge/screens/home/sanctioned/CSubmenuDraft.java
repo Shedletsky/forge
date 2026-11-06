@@ -6,6 +6,7 @@ import forge.Singletons;
 import forge.deck.Deck;
 import forge.deck.DeckGroup;
 import forge.deck.DeckProxy;
+import forge.deck.io.DraftPodImporter;
 import forge.game.GameType;
 import forge.game.player.RegisteredPlayer;
 import forge.gamemodes.limited.BoosterDraft;
@@ -19,6 +20,7 @@ import forge.gui.framework.FScreen;
 import forge.gui.framework.ICDoc;
 import forge.itemmanager.ItemManagerConfig;
 import forge.localinstance.properties.ForgePreferences.FPref;
+import forge.localinstance.properties.ForgeConstants;
 import forge.model.FModel;
 import forge.player.GamePlayerUtil;
 import forge.screens.deckeditor.CDeckEditorUI;
@@ -29,7 +31,11 @@ import forge.toolbox.FOptionPane;
 import forge.util.Localizer;
 
 import javax.swing.*;
+import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.event.ActionListener;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -65,6 +71,7 @@ public enum CSubmenuDraft implements ICDoc {
         view.getLstDecks().setSelectCommand(cmdDeckSelect);
 
         view.getBtnBuildDeck().setCommand((UiCommand) this::setupDraft);
+        view.getBtnImportPod().setCommand((UiCommand) this::importDraftPod);
 
         view.getBtnStart().addActionListener(e -> startGame(GameType.Draft));
 
@@ -72,6 +79,53 @@ public enum CSubmenuDraft implements ICDoc {
 
         view.getRadAll().addActionListener(radioAction);
         view.getRadMultiple().addActionListener(radioAction);
+    }
+
+    private void importDraftPod() {
+        final Localizer localizer = Localizer.getInstance();
+        final VSubmenuDraft view = VSubmenuDraft.SINGLETON_INSTANCE;
+        final String title = localizer.getMessage("lblImportDraftPod");
+        final JFileChooser chooser = new JFileChooser();
+        final Path downloads = Path.of(System.getProperty("user.home"), "Downloads");
+        if (Files.isDirectory(downloads)) {
+            chooser.setCurrentDirectory(downloads.toFile());
+        }
+        chooser.setDialogTitle(title);
+        chooser.setFileFilter(new FileNameExtensionFilter(localizer.getMessage("lblDraftPodZip"), "zip"));
+        chooser.setAcceptAllFileFilterUsed(false);
+        if (chooser.showOpenDialog(view.getBtnImportPod()) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+
+        final DeckGroup pod;
+        try {
+            pod = DraftPodImporter.read(chooser.getSelectedFile().toPath());
+        } catch (final IOException error) {
+            FOptionPane.showErrorDialog(localizer.getMessage("lblDraftPodImportFailed", error.getMessage()), title);
+            return;
+        }
+
+        final var drafts = FModel.getDecks().getDraft();
+        String stem = pod.getName().replaceAll("[^\\p{L}\\p{N} ._-]", "_").strip();
+        if (stem.codePointCount(0, stem.length()) > 64) {
+            stem = stem.substring(0, stem.offsetByCodePoints(0, 64));
+        }
+        final String baseName = ("Pod - " + stem).replaceAll("[. ]+$", "");
+        String name = baseName;
+        for (int copy = 2; drafts.contains(name) || Files.exists(Path.of(ForgeConstants.DECK_DRAFT_DIR, name)); copy++) {
+            name = baseName + " (" + copy + ")";
+        }
+        pod.setName(name);
+        pod.getHumanDeck().setName(name);
+        drafts.add(pod);
+
+        view.getLstDecks().resetFilters();
+        update();
+        final String importedName = name;
+        DeckProxy.getAllDraftDecks().stream().filter(deck -> importedName.equals(deck.getName())).findFirst()
+                .ifPresent(view.getLstDecks()::setSelectedItem);
+        view.getRadAll().doClick();
+        view.getBtnStart().requestFocusInWindow();
     }
 
     /* (non-Javadoc)
@@ -245,6 +299,11 @@ public enum CSubmenuDraft implements ICDoc {
         }
 
         final DeckGroup opponentDecks = FModel.getDecks().getDraft().get(humanDeck.getName());
+        final int opponentCount = opponentDecks.getAiDecks().size();
+        view.getRadMultiple().setEnabled(opponentCount > 1);
+        if (opponentCount == 1 && view.getRadMultiple().isSelected()) {
+            view.getRadSingle().setSelected(true);
+        }
         if (VSubmenuDraft.SINGLETON_INSTANCE.isSingleSelected()) {
             // Single opponent
             int indx = 0;
@@ -258,15 +317,8 @@ public enum CSubmenuDraft implements ICDoc {
             combo.addItem("Gauntlet");
             //combo.addItem("Tournament");
         } else {
-            int size = opponentDecks.getAiDecks().size();
-            combo.addItem("2");
-            if (size > 2) {
-                combo.addItem("3");
-            }
-
-            if (size >= 4) {
-                combo.addItem("4");
-                combo.addItem("5");
+            for (int count = 2; count <= Math.min(opponentCount, 5); count++) {
+                combo.addItem(String.valueOf(count));
             }
         }
     }

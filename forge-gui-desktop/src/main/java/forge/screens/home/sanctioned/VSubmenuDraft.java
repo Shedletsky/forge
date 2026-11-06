@@ -85,6 +85,7 @@ public enum VSubmenuDraft implements IVSubmenu<CSubmenuDraft> {
         .fontSize(12).build();
 
     private final FLabel btnBuildDeck = new FLabel.ButtonBuilder().text(localizer.getMessage("lblNewBoosterDraftGame")).fontSize(16).build();
+    private final FLabel btnImportPod = new FLabel.ButtonBuilder().text(localizer.getMessage("lblImportDraftPod")).fontSize(16).build();
 
     /**
      * Constructor.
@@ -145,6 +146,10 @@ public enum VSubmenuDraft implements IVSubmenu<CSubmenuDraft> {
         return this.btnBuildDeck;
     }
 
+    public FLabel getBtnImportPod() {
+        return btnImportPod;
+    }
+
     /** @return {@link javax.swing.JButton} */
     public JButton getBtnStart() {
         return this.btnStart;
@@ -186,7 +191,11 @@ public enum VSubmenuDraft implements IVSubmenu<CSubmenuDraft> {
         pnlDisplay.add(lblDir2, "gap 0 0 0 5px");
         pnlDisplay.add(lblDir3, "gap 0 0 0 20px");
 
-        pnlDisplay.add(btnBuildDeck, "w 250px!, h 30px!, ax center, gap 0 10% 0 20px");
+        final JPanel draftActions = new JPanel(new MigLayout("insets 0, gap 8px"));
+        draftActions.setOpaque(false);
+        draftActions.add(btnBuildDeck, "h 30px!");
+        draftActions.add(btnImportPod, "h 30px!");
+        pnlDisplay.add(draftActions, "ax center, gap 0 10% 0 20px");
         pnlDisplay.add(new ItemManagerContainer(lstDecks), "w 80%!, gap 0 10% 0 0, pushy, growy");
 
         pnlDisplay.add(pnlStart, "gap 0 10% 50px 50px, ax center");
